@@ -16,4 +16,4 @@ USER bun
 
 EXPOSE 3000
 
-CMD ["bun", "index.js"]
+CMD ["bun", "src/index.js"]
