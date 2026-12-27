@@ -2,14 +2,10 @@
     "name": "dungeon-capes",
     "private": true,
     "type": "module",
+    "engines": { "node": ">=22.9.0" },
     "scripts": {
-        "dev": "cf dev",
-        "build": "cf build",
-        "deploy": "cf deploy"
+        "start": "node --env-file-if-exists=.env src/index.js",
+        "dev": "node --env-file-if-exists=.env --watch src/index.js"
     },
-    "devDependencies": {
-        "@cloudflare/vite-plugin": "^2",
-        "cf": "^1.4.0",
-        "vite": "^8"
-    }
+    "dependencies": { "express": "^5.1.0" }
 }

@@ -1,7 +1,8 @@
 // Adapted from iraqies/dungeons2-first-login onboard.mjs @ 38e8ca3
 import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
-const PRISM_CLIENT_ID = 'c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb'
+import { setTimeout as delay } from 'node:timers/promises'
+const MS_CLIENT_ID = "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb"
 const MS_DEVICE_CODE_URL =
     'https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode'
 const MS_TOKEN_URL =
@@ -25,7 +26,7 @@ const VEX_CLAIM_URL = `${VEX_BASE}/spicewood/codes/claim`
 const HERO_ITEM = 'SW.Item.Cosmetic.Cape.Hero'
 const GAME_UA =
     'Dungeons/UE5-CL-0 (http-eventloop) WinGDK/10.0.26300.1.256.64bit'
-const D2_CLIENT_SECRET = 'NjlhZmRmMjgtMGU3Mi0xEWKlKWElNAYtNDG0MmEjMLIwODAy'
+const D2_CLIENT_SECRET = "NjlhZmRmMjgtMGU3Mi0xEWKlKWElNAYtNDG0MmEjMLIwODAy"
 const VEX_HEADERS = {
     'User-Agent': GAME_UA,
     'X-Client-Version': '1.2.2.0',
@@ -38,7 +39,7 @@ const TIMEOUT_MS = 30_000
 // --- helpers -----------------------------------------------------------------
 
 export async function run(signal, log) {
-    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const sleep = (ms) => delay(ms, undefined, { signal })
 
     async function request(
         method,
@@ -595,7 +596,7 @@ export async function run(signal, log) {
         throw new Error('Claim failed (' + res.status + ')')
     }
 
-    const token = await msDeviceCodeLogin(PRISM_CLIENT_ID)
+    const token = await msDeviceCodeLogin(MS_CLIENT_ID)
     const result = await onboard(token.access_token, 'd=')
     log('')
     log(`Account   : ${result.gamertag} (xuid ${result.xuid})`)
@@ -609,3 +610,4 @@ export async function run(signal, log) {
     log('Redeeming ALWA-YSFR-OSTY...')
     return claimCode('ALWA-YSFR-OSTY', result.accessToken)
 }
+

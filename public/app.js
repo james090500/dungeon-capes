@@ -33,7 +33,7 @@ start.onclick = async () => {
         })
         if (response.status === 503) {
             output.textContent =
-                'Sign-in is unavailable. The operator must configure the Worker credentials.'
+                'Sign-in is unavailable. The operator must configure the server credentials.'
             status.textContent = 'Unavailable'
             return
         }
@@ -73,3 +73,4 @@ start.onclick = async () => {
         clear.disabled = agree.disabled = false
     }
 }
+
