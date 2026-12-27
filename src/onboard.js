@@ -1,8 +1,8 @@
 // Adapted from iraqies/dungeons2-first-login onboard.mjs @ 38e8ca3
 import { Buffer } from 'node:buffer'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, randomBytes, createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-const MS_CLIENT_ID = "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb"
+const MS_CLIENT_ID = 'c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb'
 const MS_DEVICE_CODE_URL =
     'https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode'
 const MS_TOKEN_URL =
@@ -26,7 +26,7 @@ const VEX_CLAIM_URL = `${VEX_BASE}/spicewood/codes/claim`
 const HERO_ITEM = 'SW.Item.Cosmetic.Cape.Hero'
 const GAME_UA =
     'Dungeons/UE5-CL-0 (http-eventloop) WinGDK/10.0.26300.1.256.64bit'
-const D2_CLIENT_SECRET = "NjlhZmRmMjgtMGU3Mi0xEWKlKWElNAYtNDG0MmEjMLIwODAy"
+const D2_CLIENT_SECRET = 'NjlhZmRmMjgtMGU3Mi0xEWKlKWElNAYtNDG0MmEjMLIwODAy'
 const VEX_HEADERS = {
     'User-Agent': GAME_UA,
     'X-Client-Version': '1.2.2.0',
@@ -34,7 +34,27 @@ const VEX_HEADERS = {
     'X-Client-Protocol-Version': '12',
 }
 
+const LICENSING_URL = 'https://licensing.mp.microsoft.com/v8.0/licenseToken'
+
 const TIMEOUT_MS = 30_000
+
+const CAPTURE = {
+    auth: process.env.HERO_AUTH,
+    body: {
+        parentProductId: '9P5786PJB9RP',
+        enforceSellableBy: true,
+        relatedProductIds:
+            '["9P5786PJB9RP","9MWC46DG1856","9ND1P202WVVJ","9NL044RH2LJG","9NGBVH72D0TQ"]',
+        customDeveloperString: 'CHANGE_ME',
+        beneficiaries: [
+            {
+                identityValue: process.env.HERO_IDENTITY,
+                localTicketReference: process.env.HERO_REFERENCE,
+                identityType: 'Msa',
+            },
+        ],
+    },
+}
 
 // --- helpers -----------------------------------------------------------------
 
@@ -435,8 +455,94 @@ export async function run(signal, log) {
         const premium = Array.isArray(items)
             ? items.filter((item) => typeof item === 'string')
             : []
-        return { status: res.status, premium, text: res.text }
+        return {
+            status: res.status,
+            premium,
+            known: res.ok && Array.isArray(items),
+        }
     }
+
+    function b64urlJson(segment) {
+        if (typeof segment !== 'string' || !segment) return null
+        try {
+            const padded = segment + '='.repeat((4 - (segment.length % 4)) % 4)
+            const value = JSON.parse(
+                Buffer.from(padded, 'base64url').toString('utf8'),
+            )
+            return value && typeof value === 'object' && !Array.isArray(value)
+                ? value
+                : null
+        } catch {
+            return null
+        }
+    }
+
+    function jwtPayload(token) {
+        const parts = token.split('.')
+        return parts.length >= 2 ? b64urlJson(parts[1]) : null
+    }
+
+    async function mintLicenseToken(profileId) {
+        const file = structuredClone(CAPTURE)
+        file.body.customDeveloperString = profileId
+        const res = await request('POST', LICENSING_URL, {
+            headers: {
+                'Content-Type': 'application/json; charset=UTF-8',
+                Authorization: file.auth,
+                'User-Agent': 'XboxGameRuntime',
+                'Cache-Control': 'no-cache',
+                'MS-CV': 'TstWT7TpaUWN121Z.1.1.1.2',
+            },
+            body: JSON.stringify(file.body),
+            timeout: 45_000,
+        })
+        const token = res.json?.licenseToken
+        if (res.status !== 200 || typeof token !== 'string' || !token) {
+            throw new Error(
+                `licenseToken failed (${res.status}): ${errorText(res.json, res.text)}`,
+            )
+        }
+        const payload = jwtPayload(token) || {}
+        const claim = b64urlJson(payload.LicenseTokenClaim)
+        if (claim && claim.customDeveloperString !== profileId) {
+            throw new Error(
+                'minted license token is bound to the wrong VEX profile',
+            )
+        }
+
+        const hardwareId = createHash('sha256')
+            .update(randomBytes(32))
+            .digest('hex')
+
+        return { licenseJWT: token, hardwareId }
+    }
+
+    async function claimHero(accessToken, profileId, inventory) {
+        if (!inventory.known) return 'inventory unavailable, skipped'
+        if (inventory.premium.includes(HERO_ITEM)) return 'already owned'
+
+        log('      Submitting Hero cape entitlement...')
+        try {
+            const { licenseJWT, hardwareId } = await mintLicenseToken(profileId)
+            const result = await vexCall(
+                'POST',
+                '/spicewood/entitlement/windows',
+                accessToken,
+                { licenseJWT, hardwareId },
+            )
+            if (!result.ok)
+                return 'entitlement rejected (HTTP ' + result.status + ')'
+            const updated = await premiumInventory(accessToken)
+            return updated.premium.includes(HERO_ITEM)
+                ? 'granted'
+                : 'submitted, ownership not confirmed'
+        } catch (error) {
+            console.log(error)
+            signal.throwIfAborted()
+            return 'could not confirm entitlement'
+        }
+    }
+
     async function onboard(msAccessToken, prefix) {
         log('[1/8] Xbox device auth (ES256 proof of possession)...')
         const deviceToken = await deviceAuth()
@@ -559,14 +665,9 @@ export async function run(signal, log) {
             log(`      warning: inbox returned ${inbox.status}`)
         }
 
-        const heroBefore = inventory.premium.includes(HERO_ITEM)
-        const hero =
-            inventory.status !== 200
-                ? 'unknown'
-                : heroBefore
-                  ? 'already owned'
-                  : 'not found'
-        log('[8/8] Hero cape: ' + hero + '. Skipping license mint/entitlement.')
+        log('[8/8] Checking Hero cape ownership and entitlement...')
+        const hero = await claimHero(accessToken, profileId, inventory)
+        log('      Hero cape: ' + hero)
 
         return {
             gamertag: readXsts.gtg,
@@ -610,4 +711,3 @@ export async function run(signal, log) {
     log('Redeeming ALWA-YSFR-OSTY...')
     return claimCode('ALWA-YSFR-OSTY', result.accessToken)
 }
-

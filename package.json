@@ -2,10 +2,14 @@
     "name": "dungeon-capes",
     "private": true,
     "type": "module",
-    "engines": { "node": ">=22.9.0" },
+    "engines": {
+        "node": ">=22.9.0"
+    },
     "scripts": {
         "start": "bun src/index.js",
         "dev": "bun --watch src/index.js"
     },
-    "dependencies": { "express": "^5.1.0" }
+    "dependencies": {
+        "express": "^5.1.0"
+    }
 }

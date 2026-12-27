@@ -8,18 +8,21 @@ app.disable('x-powered-by')
 app.use((req, res, next) => {
     res.set({
         'Cache-Control': 'no-store, no-transform',
-        'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        'Content-Security-Policy':
+            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
     })
     next()
 })
 
-app.use(express.static(fileURLToPath(new URL('../public/', import.meta.url)), {
-    cacheControl: false,
-    etag: false,
-    lastModified: false,
-}))
+app.use(
+    express.static(fileURLToPath(new URL('../public/', import.meta.url)), {
+        cacheControl: false,
+        etag: false,
+        lastModified: false,
+    }),
+)
 
 app.post('/start', async (req, res) => {
     if (req.get('X-Accept-Risk') !== 'yes') {
@@ -44,9 +47,12 @@ app.post('/start', async (req, res) => {
     } catch (error) {
         // Never log or forward upstream response bodies or credentials.
         const status = error.message?.match(/failed \((\d{3})\)/)?.[1]
-        const reason = error.message === 'Microsoft sign-in timed out'
-            ? 'Microsoft sign-in expired.'
-            : 'Could not finish the current step' + (status ? ' (HTTP ' + status + ')' : '') + '.'
+        const reason =
+            error.message === 'Microsoft sign-in timed out'
+                ? 'Microsoft sign-in expired.'
+                : 'Could not finish the current step' +
+                  (status ? ' (HTTP ' + status + ')' : '') +
+                  '.'
         send(reason, 'failed')
     } finally {
         if (!res.destroyed) res.end()

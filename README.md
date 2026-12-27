@@ -15,4 +15,8 @@ For Docker, run `docker build -t dungeon-capes .` then `docker run --rm -p 127.0
 
 Keep the page open during sign-in. The app streams progress without storing user tokens or account details. Closing the page cannot reverse completed game changes. Upstream services and hosting infrastructure may keep their own records.
 
-The Hero inventory check does not mint a license. The separate ALWA-YSFR-OSTY claim treats HTTP 409 as already redeemed following the supplied script.
+## Optional Hero cape claim
+
+Copy .env.example to .env if needed. Set HERO_LICENSE_JWT to the Windows entitlement body's licenseJWT value without a Bearer prefix. Set HERO_HARDWARE_ID to the matching hardwareId. Keep both private. Restart Bun or recreate the Compose service after editing .env.
+
+The server skips owned capes and only submits a license whose LicenseTokenClaim.customDeveloperString matches the current VEX profile. It cannot mint or renew licenses. VEX validates the submission. The app checks inventory again before reporting a grant. Frosty redemption proceeds independently of the Hero result.

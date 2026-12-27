@@ -73,4 +73,3 @@ start.onclick = async () => {
         clear.disabled = agree.disabled = false
     }
 }
-
