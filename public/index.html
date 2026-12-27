@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Frosty cape | Dungeon Capes</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+    <main>
+        <header>
+            <svg width="48" height="56" viewBox="0 0 12 14" aria-hidden="true">
+                <path fill="#63ddff" d="M2 0h8v5h1v4h1v5H0V9h1V5h1z" />
+                <path fill="#246790" d="M2 1h8v2H2zM1 11h10v2H1z" />
+                <path fill="white" d="M5 4h2v2h2v2H7v2H5V8H3V6h2z" />
+            </svg>
+            DUNGEON CAPES
+        </header>
+        <h1>Claim the Dungeon capes</h1>
+        <p>
+            Sign in to Dungeons I and II, then redeem
+            <code>ALWA-YSFR-OSTY</code> automatically.
+        </p>
+        <aside>
+            <strong>Before you sign in</strong><br />We aren’t responsible for
+            your Microsoft account. This process may remove duplicated Twisted
+            or Hero capes. It may also create game profiles and set a new
+            primary character if you have none.
+        </aside>
+        <p>
+            This unofficial tool uses your Xbox sign-in for this session. It
+            doesn’t save tokens or account details. Microsoft and game services
+            may keep records of your activity.
+        </p>
+        <label
+            ><input type="checkbox" id="agree" autocomplete="off" /> I
+            understand the risks and authorize these changes.</label
+        >
+        <button id="start" disabled>Start Microsoft sign-in →</button>
+        <section hidden id="device">
+            Enter <b id="pin"></b> at
+            <a
+                href="https://www.microsoft.com/link"
+                target="_blank"
+                rel="noopener noreferrer"
+                >microsoft.com/link ↗</a
+            >. Only approve a request you started here. Never share this code.
+        </section>
+        <article>
+            <div>
+                Session log <span id="status">Ready</span
+                ><button id="clear">Clear</button>
+            </div>
+            <pre role="log" id="output">Waiting to start…</pre>
+        </article>
+    </main>
+</html>
