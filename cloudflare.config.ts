@@ -8,10 +8,7 @@ export default defineConfig({
         compatibilityFlags: ['nodejs_compat', 'fetch_redirect_error'],
         entrypoint,
         assets: {},
-        env: {
-            MS_CLIENT_ID: bindings.secret(),
-            D2_CLIENT_SECRET: bindings.secret(),
-        },
         observability: { enabled: false },
+        workersDev: true,
     },
 })

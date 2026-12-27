@@ -11,4 +11,3 @@ For the first deployment, authenticate with `bunx cf auth login`. Use `bun run d
 One POST streams the entire session. Keep the page open while signing in. Clear removes the visible log. Closing the page cannot undo completed game changes. No application storage, analytics, console logging, or refresh-token flow is used. Infrastructure and upstream service logs are outside this guarantee.
 
 The Hero inventory check does not grant a license. The promotional claim is separate. HTTP 409 is interpreted as already redeemed following the supplied script. Game service availability, client authorization, and promotion eligibility are external dependencies.
-
