@@ -11,7 +11,7 @@ The Microsoft client ID and VEX client value are constants in src/onboard.js. Th
 - HOST defaults to 127.0.0.1 on the host and 0.0.0.0 in the image. PORT defaults to 3000.
 - PUBLIC_ORIGIN should be the browser-facing origin, including scheme and any nonstandard port, when behind a reverse proxy. Example: `PUBLIC_ORIGIN=https://capes.example.org`.
 
-For Docker, run `docker build -t dungeon-capes .` then `docker run --rm -p 127.0.0.1:3000:3000 dungeon-capes`. The image excludes .env. Use HTTPS and restrict access to trusted users for remote deployments. Disable proxy buffering and allow long-lived responses for POST /start.
+For Docker, run `docker build -t dungeon-capes .` then `docker run --rm -p 127.0.0.1:3000:3000 dungeon-capes`. Use HTTPS and restrict access to trusted users for remote deployments. Disable proxy buffering and allow long-lived responses for POST /start.
 
 Keep the page open during sign-in. The app streams progress without storing user tokens or account details. Closing the page cannot reverse completed game changes. Upstream services and hosting infrastructure may keep their own records.
 

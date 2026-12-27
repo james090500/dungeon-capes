@@ -3,9 +3,6 @@ import { fileURLToPath } from 'node:url'
 import { run } from './onboard.js'
 
 const app = express()
-const host = process.env.HOST || '127.0.0.1'
-const port = Number(process.env.PORT || 3000)
-const origin = process.env.PUBLIC_ORIGIN && new URL(process.env.PUBLIC_ORIGIN).origin
 
 app.disable('x-powered-by')
 app.use((req, res, next) => {
@@ -25,8 +22,7 @@ app.use(express.static(fileURLToPath(new URL('../public/', import.meta.url)), {
 }))
 
 app.post('/start', async (req, res) => {
-    const expected = origin || req.protocol + '://' + req.get('host')
-    if (req.get('origin') !== expected || req.get('X-Accept-Risk') !== 'yes') {
+    if (req.get('X-Accept-Risk') !== 'yes') {
         return res.sendStatus(403)
     }
 
@@ -57,6 +53,6 @@ app.post('/start', async (req, res) => {
     }
 })
 
-app.listen(port, host, () => {
-    console.log('Dungeon Capes listening on http://' + host + ':' + port)
+app.listen(3000, '0.0.0.0', () => {
+    console.log('Dungeon Capes listening on port 3000')
 })
