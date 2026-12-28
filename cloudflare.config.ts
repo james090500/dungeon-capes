@@ -1,0 +1,19 @@
+import { bindings, defineConfig } from 'cf/config'
+
+export default defineConfig({
+    worker: {
+        name: 'dungeon-capes',
+        entrypoint: './src/index.js',
+        compatibilityDate: '2026-12-28',
+        compatibilityFlags: ['nodejs_compat'],
+        assets: {
+            runWorkerFirst: true,
+        },
+        env: {
+            ASSETS: bindings.assets(),
+            HTTP_TRANSPORT: bindings.text(
+                process.env.HTTP_TRANSPORT ?? 'fetch',
+            ),
+        },
+    },
+})

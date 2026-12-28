@@ -3,13 +3,17 @@
     "private": true,
     "type": "module",
     "engines": {
-        "node": ">=22.9.0"
+        "node": ">=22.19.0"
     },
     "scripts": {
-        "start": "bun src/index.js",
-        "dev": "bun --watch src/index.js"
+        "start": "cf dev",
+        "dev": "cf dev",
+        "build": "cf build",
+        "deploy": "cf deploy",
+        "test": "node --test"
     },
-    "dependencies": {
-        "express": "^5.1.0"
+    "devDependencies": {
+        "cf": "^1.4.0",
+        "wrangler": "^4.177.0"
     }
 }

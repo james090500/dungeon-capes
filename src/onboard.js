@@ -2,6 +2,7 @@
 import { Buffer } from 'node:buffer'
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
+import { createTransport } from './socket.js'
 import {
     OnboardingError,
     errorCode,
@@ -45,27 +46,28 @@ const LICENSING_URL = 'https://licensing.mp.microsoft.com/v8.0/licenseToken'
 
 const TIMEOUT_MS = 30_000
 
-const CAPTURE = {
-    auth: process.env.HERO_AUTH,
-    body: {
-        parentProductId: '9P5786PJB9RP',
-        enforceSellableBy: true,
-        relatedProductIds:
-            '["9P5786PJB9RP","9MWC46DG1856","9ND1P202WVVJ","9NL044RH2LJG","9NGBVH72D0TQ"]',
-        customDeveloperString: 'CHANGE_ME',
-        beneficiaries: [
-            {
-                identityValue: process.env.HERO_IDENTITY,
-                localTicketReference: process.env.HERO_REFERENCE,
-                identityType: 'Msa',
-            },
-        ],
-    },
-}
-
 // --- helpers -----------------------------------------------------------------
 
-export async function run(signal, log) {
+export async function run(signal, log, env = {}) {
+    const transport = createTransport(env.HTTP_TRANSPORT ?? 'fetch')
+    const capture = {
+        auth: env.HERO_AUTH,
+        body: {
+            parentProductId: '9P5786PJB9RP',
+            enforceSellableBy: true,
+            relatedProductIds:
+                '["9P5786PJB9RP","9MWC46DG1856","9ND1P202WVVJ","9NL044RH2LJG","9NGBVH72D0TQ"]',
+            customDeveloperString: 'CHANGE_ME',
+            beneficiaries: [
+                {
+                    identityValue: env.HERO_IDENTITY,
+                    localTicketReference: env.HERO_REFERENCE,
+                    identityType: 'Msa',
+                },
+            ],
+        },
+    }
+
     const sleep = (ms) => delay(ms, undefined, { signal })
     const secrets = new Set()
 
@@ -79,7 +81,10 @@ export async function run(signal, log) {
             try {
                 rememberCredentials(JSON.parse(body), secrets)
             } catch {
-                rememberCredentials(Object.fromEntries(new URLSearchParams(body)), secrets)
+                rememberCredentials(
+                    Object.fromEntries(new URLSearchParams(body)),
+                    secrets,
+                )
             }
         }
         const endpoint = new URL(url)
@@ -87,7 +92,7 @@ export async function run(signal, log) {
         let response
         let text
         try {
-            response = await fetch(url, {
+            response = await transport(url, {
                 method,
                 redirect: 'error',
                 headers: { Accept: 'application/json', ...headers },
@@ -98,17 +103,20 @@ export async function run(signal, log) {
         } catch (error) {
             signal.throwIfAborted()
             const code = errorCode(error?.cause?.code) ?? errorCode(error?.code)
-            const reason = error?.name === 'TimeoutError'
-                ? 'timed out'
-                : 'failed'
+            const reason =
+                error?.name === 'TimeoutError' ? 'timed out' : 'failed'
             throw new OnboardingError(
                 `${label} ${reason}${code ? ' (' + code + ')' : ''}`,
                 { cause: error },
             )
         }
         let json = null
+        let parsedJson = false
         try {
-            json = text ? JSON.parse(text) : null
+            if (text) {
+                json = JSON.parse(text)
+                parsedJson = true
+            }
         } catch {
             json = null
         }
@@ -118,13 +126,83 @@ export async function run(signal, log) {
                 ['authorization_pending', 'slow_down'].includes(json?.error)) ||
             (url === VEX_CLAIM_URL && response.status === 409)
         const message = `[HTTP] ${label} -> ${response.status}`
-        if (response.ok || expected) console.info(message)
-        else console.warn(message, errorText(json))
-        return { status: response.status, ok: response.ok, json, text }
+        const errorDetails = errorText(json)
+        const diagnostics = responseDiagnostics(
+            response,
+            text,
+            json,
+            parsedJson,
+        )
+        if (response.ok) console.info(message)
+        else if (expected) console.info(message, errorDetails)
+        else console.warn(message, errorDetails, diagnostics)
+        return {
+            status: response.status,
+            ok: response.ok,
+            json,
+            text,
+            errorDetails: `${errorDetails} (${diagnostics})`,
+        }
     }
 
     function form(fields) {
         return new URLSearchParams(fields).toString()
+    }
+
+    function responseDiagnostics(response, text, json, parsedJson) {
+        const contentType = response.headers
+            .get('content-type')
+            ?.split(';')[0]
+            .trim()
+        const mediaType =
+            contentType && /^[\w.+-]+\/[\w.+-]+$/.test(contentType)
+                ? contentType
+                : 'unknown'
+        const bytes = Buffer.byteLength(text, 'utf8')
+        const format = !text
+            ? 'empty body'
+            : parsedJson
+              ? 'JSON body'
+              : 'non-JSON body'
+        const details = [
+            `${format}, ${bytes} bytes, content-type: ${mediaType}`,
+        ]
+
+        if (
+            parsedJson &&
+            json &&
+            typeof json === 'object' &&
+            !Array.isArray(json)
+        ) {
+            const fields = Object.keys(json)
+                .filter((key) => /^[a-zA-Z_][a-zA-Z0-9_-]{0,39}$/.test(key))
+                .slice(0, 15)
+                .map((key) => redactErrorText(key, secrets))
+            if (fields.length) details.push('JSON fields: ' + fields.join(', '))
+        }
+
+        for (const header of [
+            'x-err',
+            'x-xbl-error-code',
+            'x-ms-error-code',
+            'retry-after',
+        ]) {
+            const value = errorCode(response.headers.get(header))
+            if (value)
+                details.push(`${header}: ${redactErrorText(value, secrets)}`)
+        }
+
+        for (const header of [
+            'x-ms-request-id',
+            'x-request-id',
+            'x-correlation-id',
+        ]) {
+            const value = response.headers.get(header)
+            if (value && /^[a-f0-9-]{36}$/i.test(value)) {
+                details.push(`${header}: ${redactErrorText(value, secrets)}`)
+            }
+        }
+        return details.join('; ')
     }
 
     function errorText(json) {
@@ -134,10 +212,13 @@ export async function run(signal, log) {
             json?.code,
             json?.error?.code,
             json?.error,
-        ].map(errorCode).filter(Boolean)
-        const aad = typeof json?.error_description === 'string'
-            ? json.error_description.match(/\bAADSTS\d+\b/)?.[0]
-            : undefined
+        ]
+            .map(errorCode)
+            .filter(Boolean)
+        const aad =
+            typeof json?.error_description === 'string'
+                ? json.error_description.match(/\bAADSTS\d+\b/)?.[0]
+                : undefined
         if (aad) codes.push(aad)
         const messages = [
             json?.errorMessage,
@@ -169,7 +250,7 @@ export async function run(signal, log) {
             typeof data.device_code !== 'string'
         ) {
             throw new OnboardingError(
-                `device code request failed (${res.status}): ${errorText(data)}`,
+                `device code request failed (${res.status}): ${res.errorDetails}`,
             )
         }
 
@@ -206,7 +287,7 @@ export async function run(signal, log) {
                 continue
             }
             throw new OnboardingError(
-                `Microsoft sign-in failed (${tok.status}): ${errorText(tok.json)}`,
+                `Microsoft sign-in failed (${tok.status}): ${tok.errorDetails}`,
             )
         }
         throw new OnboardingError('Microsoft sign-in timed out')
@@ -282,7 +363,7 @@ export async function run(signal, log) {
             typeof res.json.Token !== 'string'
         ) {
             throw new OnboardingError(
-                `device.auth failed (${res.status}): ${errorText(res.json)}`,
+                `device.auth failed (${res.status}): ${res.errorDetails}`,
             )
         }
         return res.json.Token
@@ -314,7 +395,7 @@ export async function run(signal, log) {
                     ? ' (wrong RPS prefix? use d= for Prism/v2 tokens, t= for live.com MBI_SSL tokens)'
                     : ''
             throw new OnboardingError(
-                `user.auth failed (${res.status})${hint}: ${errorText(res.json)}`,
+                `user.auth failed (${res.status})${hint}: ${res.errorDetails}`,
             )
         }
         return res.json.Token
@@ -343,7 +424,7 @@ export async function run(signal, log) {
             typeof res.json.Token !== 'string'
         ) {
             throw new OnboardingError(
-                `XSTS ${relyingParty} failed (${res.status}): ${errorText(res.json)}`,
+                `XSTS ${relyingParty} failed (${res.status}): ${res.errorDetails}`,
             )
         }
         const xui = res.json.DisplayClaims?.xui?.[0] ?? {}
@@ -377,7 +458,7 @@ export async function run(signal, log) {
             typeof data.SessionTicket !== 'string'
         ) {
             throw new OnboardingError(
-                `PlayFab login failed (${res.status}): ${errorText(res.json)}`,
+                `PlayFab login failed (${res.status}): ${res.errorDetails}`,
             )
         }
         return data
@@ -400,7 +481,7 @@ export async function run(signal, log) {
             typeof res.json.access_token !== 'string'
         ) {
             throw new OnboardingError(
-                `VEX login failed (${res.status}): ${errorText(res.json)}`,
+                `VEX login failed (${res.status}): ${res.errorDetails}`,
             )
         }
         return res.json
@@ -438,7 +519,7 @@ export async function run(signal, log) {
             typeof payload.SessionTicket !== 'string'
         ) {
             throw new OnboardingError(
-                `D1 PlayFab login failed (${res.status}): ${errorText(res.json)}`,
+                `D1 PlayFab login failed (${res.status}): ${res.errorDetails}`,
             )
         }
         const titleCreated =
@@ -464,7 +545,7 @@ export async function run(signal, log) {
             typeof login.json.access_token !== 'string'
         ) {
             throw new OnboardingError(
-                `D1 /dungeons/login/ failed (${login.status}): ${errorText(login.json)}`,
+                `D1 /dungeons/login/ failed (${login.status}): ${login.errorDetails}`,
             )
         }
         const d1AccessToken = login.json.access_token
@@ -534,7 +615,7 @@ export async function run(signal, log) {
     }
 
     async function mintLicenseToken(profileId) {
-        const file = structuredClone(CAPTURE)
+        const file = structuredClone(capture)
         file.body.customDeveloperString = profileId
         const res = await request('POST', LICENSING_URL, {
             headers: {
@@ -550,7 +631,7 @@ export async function run(signal, log) {
         const token = res.json?.licenseToken
         if (res.status !== 200 || typeof token !== 'string' || !token) {
             throw new OnboardingError(
-                `licenseToken failed (${res.status}): ${errorText(res.json)}`,
+                `licenseToken failed (${res.status}): ${res.errorDetails}`,
             )
         }
         const payload = jwtPayload(token) || {}
@@ -571,6 +652,9 @@ export async function run(signal, log) {
     async function claimHero(accessToken, profileId, inventory) {
         if (!inventory.known) return 'inventory unavailable, skipped'
         if (inventory.premium.includes(HERO_ITEM)) return 'already owned'
+        if (!env.HERO_AUTH || !env.HERO_IDENTITY || !env.HERO_REFERENCE) {
+            return 'no license credentials configured, skipped'
+        }
 
         log('      Submitting Hero cape entitlement...')
         try {
@@ -658,7 +742,7 @@ export async function run(signal, log) {
             !Array.isArray(characters.json?.characters)
         ) {
             throw new OnboardingError(
-                `characters failed (${characters.status}): ${errorText(characters.json)}`,
+                `characters failed (${characters.status}): ${characters.errorDetails}`,
             )
         }
         const list = Array.isArray(characters.json.characters)
@@ -682,7 +766,7 @@ export async function run(signal, log) {
             )
             if (!res.ok || !res.json) {
                 throw new OnboardingError(
-                    `character creation failed (${res.status}): ${errorText(res.json)}`,
+                    `character creation failed (${res.status}): ${res.errorDetails}`,
                 )
             }
             created = true
@@ -701,7 +785,7 @@ export async function run(signal, log) {
             )
             if (!primary.ok) {
                 throw new OnboardingError(
-                    `primary character failed (${primary.status}): ${errorText(primary.json)}`,
+                    `primary character failed (${primary.status}): ${primary.errorDetails}`,
                 )
             }
             log(`      created character ${characterId} (primary MAIN)`)

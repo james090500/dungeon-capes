@@ -1,66 +1,108 @@
-import express from 'express'
-import { fileURLToPath } from 'node:url'
 import { run } from './onboard.js'
 import { logError } from './errors.js'
 
-const app = express()
+const securityHeaders = {
+    'Cache-Control': 'no-store, no-transform',
+    'Content-Security-Policy':
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+}
 
-app.disable('x-powered-by')
-app.use((req, res, next) => {
-    res.set({
-        'Cache-Control': 'no-store, no-transform',
-        'Content-Security-Policy':
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-        'Referrer-Policy': 'no-referrer',
-        'X-Content-Type-Options': 'nosniff',
-    })
-    next()
-})
-
-app.use(
-    express.static(fileURLToPath(new URL('../public/', import.meta.url)), {
-        cacheControl: false,
-        etag: false,
-        lastModified: false,
-    }),
-)
-
-app.post('/start', async (req, res) => {
-    if (req.get('X-Accept-Risk') !== 'yes') {
-        return res.sendStatus(403)
+function secure(response) {
+    const headers = new Headers(response.headers)
+    for (const [name, value] of Object.entries(securityHeaders)) {
+        headers.set(name, value)
     }
+    return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+    })
+}
 
+function startSession(request, env, execute = run) {
     const abort = new AbortController()
-    res.once('close', () => abort.abort())
-    res.set({
-        'Content-Type': 'application/x-ndjson; charset=utf-8',
-        'X-Accel-Buffering': 'no',
+    const signal = AbortSignal.any([request.signal, abort.signal])
+    const encoder = new TextEncoder()
+
+    const stream = new ReadableStream({
+        start(controller) {
+            function send(message, state = 'running') {
+                if (!signal.aborted) {
+                    controller.enqueue(
+                        encoder.encode(
+                            JSON.stringify({ message, state }) + '\n',
+                        ),
+                    )
+                }
+            }
+
+            // Keep the response open while the user signs in. Do not use
+            // waitUntil: a disconnected client should stop the session.
+            void (async () => {
+                try {
+                    const message = await execute(signal, send, env)
+                    send(message, 'complete')
+                } catch (error) {
+                    if (signal.aborted) return
+                    logError('Onboarding', error)
+                    const status =
+                        error.message?.match(/failed \((\d{3})\)/)?.[1]
+                    const reason =
+                        error.message === 'Microsoft sign-in timed out'
+                            ? 'Microsoft sign-in expired.'
+                            : 'Could not finish the current step' +
+                              (status ? ' (HTTP ' + status + ')' : '') +
+                              '.'
+                    send(reason, 'failed')
+                } finally {
+                    if (!abort.signal.aborted) controller.close()
+                }
+            })()
+        },
+        cancel(reason) {
+            abort.abort(reason)
+        },
     })
-    res.flushHeaders()
 
-    function send(message, state = 'running') {
-        if (!res.destroyed) res.write(JSON.stringify({ message, state }) + '\n')
+    return new Response(stream, {
+        headers: {
+            'Content-Type': 'application/x-ndjson; charset=utf-8',
+            'X-Accel-Buffering': 'no',
+        },
+    })
+}
+
+export function createWorker(execute = run) {
+    return {
+        async fetch(request, env) {
+            const { pathname } = new URL(request.url)
+            if (pathname === '/start') {
+                if (request.method !== 'POST') {
+                    return secure(
+                        new Response('Method Not Allowed', {
+                            status: 405,
+                            headers: { Allow: 'POST' },
+                        }),
+                    )
+                }
+                if (request.headers.get('X-Accept-Risk') !== 'yes') {
+                    return secure(new Response('Forbidden', { status: 403 }))
+                }
+                return secure(startSession(request, env, execute))
+            }
+            if (request.method !== 'GET' && request.method !== 'HEAD') {
+                return secure(
+                    new Response('Method Not Allowed', {
+                        status: 405,
+                        headers: { Allow: 'GET, HEAD' },
+                    }),
+                )
+            }
+            return secure(await env.ASSETS.fetch(request))
+        },
     }
+}
 
-    try {
-        const message = await run(abort.signal, send)
-        send(message, 'complete')
-    } catch (error) {
-        logError('Onboarding', error)
-        // Never log or forward upstream response bodies or credentials.
-        const status = error.message?.match(/failed \((\d{3})\)/)?.[1]
-        const reason =
-            error.message === 'Microsoft sign-in timed out'
-                ? 'Microsoft sign-in expired.'
-                : 'Could not finish the current step' +
-                  (status ? ' (HTTP ' + status + ')' : '') +
-                  '.'
-        send(reason, 'failed')
-    } finally {
-        if (!res.destroyed) res.end()
-    }
-})
-
-app.listen(3000, '0.0.0.0', () => {
-    console.log('Dungeon Capes listening on port 3000')
-})
+export default createWorker()

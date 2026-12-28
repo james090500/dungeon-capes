@@ -1,6 +1,0 @@
-services:
-    api:
-        image: ghcr.io/james090500/dungeon-capes:latest
-        restart: always
-        env_file:
-            required: false

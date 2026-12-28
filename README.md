@@ -1,22 +1,88 @@
 # Dungeon Capes
 
-Standalone Express 5 application adapted from [onboard.mjs](https://codeberg.org/iraqies/dungeons2-first-login/raw/commit/38e8ca3d81c72954e61ea446e8983a9e3eca78cd/onboard.mjs). Use Node.js 22.9+ and Bun.
+Cloudflare Workers application adapted from [onboard.mjs](https://codeberg.org/iraqies/dungeons2-first-login/raw/commit/38e8ca3d81c72954e61ea446e8983a9e3eca78cd/onboard.mjs).
 
-Run `bun install --frozen-lockfile` and `bun run start`. Open http://127.0.0.1:3000. Use `bun run dev` for watch mode. No build step is required.
+The Worker serves the existing browser application from `public/` and streams
+onboarding progress as NDJSON from `POST /start`. There is no Express server,
+Docker image, separate static host, or database.
 
-## Configuration
+## Development
 
-The Microsoft client ID and VEX client value are constants in src/onboard.js. The following server settings are optional.
+Install Node.js 22.19+ (Node.js 24 LTS recommended). The Cloudflare CLI must
+run on **Node.js**, not the Bun runtime.
 
-- HOST defaults to 127.0.0.1 on the host and 0.0.0.0 in the image. PORT defaults to 3000.
-- PUBLIC_ORIGIN should be the browser-facing origin, including scheme and any nonstandard port, when behind a reverse proxy. Example: `PUBLIC_ORIGIN=https://capes.example.org`.
+```sh
+npm ci
+npm run dev
+```
 
-For Docker, run `docker build -t dungeon-capes .` then `docker run --rm -p 127.0.0.1:3000:3000 dungeon-capes`. Use HTTPS and restrict access to trusted users for remote deployments. Disable proxy buffering and allow long-lived responses for POST /start.
+Open the local URL printed by `cf dev` (normally http://localhost:8787).
 
-Keep the page open during sign-in. The app streams progress without storing user tokens or account details. Closing the page cannot reverse completed game changes. Upstream services and hosting infrastructure may keep their own records.
+The project uses the Cloudflare `cf` CLI and `cloudflare.config.ts`.
+`wrangler.config.ts` only configures the bundler and static asset directory
+used underneath `cf`; no separate Wrangler deployment is required.
 
-## Optional Hero cape claim
+## HTTP transport
 
-Copy .env.example to .env if needed. Set HERO_LICENSE_JWT to the Windows entitlement body's licenseJWT value without a Bearer prefix. Set HERO_HARDWARE_ID to the matching hardwareId. Keep both private. Restart Bun or recreate the Compose service after editing .env.
+All upstream requests use the transport configured by `HTTP_TRANSPORT`:
 
-The server skips owned capes and only submits a license whose LicenseTokenClaim.customDeveloperString matches the current VEX profile. It cannot mint or renew licenses. VEX validates the submission. The app checks inventory again before reporting a grant. Frosty redemption proceeds independently of the Hero result.
+- `fetch` (default): standard Workers fetch API.
+- `tcp`: outbound TLS sockets through `cloudflare:sockets`, with HTTP/1.1.
+  Supports HTTPS, Content-Length, chunked and connection-close responses,
+  interim responses, gzip/deflate, and cancellation. Responses in this mode
+  are buffered and limited to 8 MiB. It does not follow redirects or retry
+  requests automatically.
+
+Select the transport in your local `.env` (or `.dev.vars`) file, or set it
+when starting the development server or deploying:
+
+```sh
+HTTP_TRANSPORT=tcp npm run dev
+HTTP_TRANSPORT=tcp npm run deploy
+```
+
+TCP connections are subject to Workers networking restrictions and upstream
+service policies. A rate-limited response is still an error; neither
+transport automatically switches or retries it.
+
+## Optional Hero configuration
+
+Use your existing `.env` for local development (or copy `.env.example` if
+you do not already have a file). Use `.dev.vars` instead only if you prefer
+it; do not use both files together.
+
+The optional Hero step reads the following Worker environment bindings:
+
+- `HERO_AUTH`
+- `HERO_IDENTITY`
+- `HERO_REFERENCE`
+
+Keep these values private. Configure them as encrypted Worker secrets in the
+Cloudflare dashboard or with the CLI after the initial deploy:
+
+```sh
+npx cf workers secrets update HERO_AUTH --worker dungeon-capes
+npx cf workers secrets update HERO_IDENTITY --worker dungeon-capes
+npx cf workers secrets update HERO_REFERENCE --worker dungeon-capes
+```
+
+The Hero step is skipped if any of these credentials are missing, or if
+inventory already contains the cape. Frosty redemption is independent of
+the optional Hero result.
+
+## Validate and deploy
+
+```sh
+npm test
+npm run build
+npx cf auth login
+npm run deploy
+```
+
+For CI, provide Cloudflare credentials through the platform's secret store
+if deploying. The included GitHub Actions workflow only validates tests and
+the Worker build; it does not publish automatically.
+
+Keep the browser tab open during sign-in. The application does not retain
+user tokens or account details. Closing the tab cancels the session, but
+cannot undo upstream changes that have already completed.
