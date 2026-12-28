@@ -32,8 +32,8 @@ function startSession(request, env, execute = run) {
                 if (!signal.aborted) {
                     controller.enqueue(
                         encoder.encode(
-                            JSON.stringify({ message, state }) + '\n',
-                        ),
+                            JSON.stringify({ message, state }) + '\n'
+                        )
                     )
                 }
             }
@@ -84,7 +84,7 @@ export function createWorker(execute = run) {
                         new Response('Method Not Allowed', {
                             status: 405,
                             headers: { Allow: 'POST' },
-                        }),
+                        })
                     )
                 }
                 if (request.headers.get('X-Accept-Risk') !== 'yes') {
@@ -97,7 +97,7 @@ export function createWorker(execute = run) {
                     new Response('Method Not Allowed', {
                         status: 405,
                         headers: { Allow: 'GET, HEAD' },
-                    }),
+                    })
                 )
             }
             return secure(await env.ASSETS.fetch(request))

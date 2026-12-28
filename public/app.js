@@ -50,7 +50,7 @@ start.onclick = async () => {
             for (const line of lines) {
                 const { message, state } = JSON.parse(line)
                 const code = message.match(
-                    /^Open https:\/\/www\.microsoft\.com\/link and enter code: (\S+)$/,
+                    /^Open https:\/\/www\.microsoft\.com\/link and enter code: (\S+)$/
                 )
                 if (code) {
                     get('pin').textContent = code[1]
@@ -66,7 +66,7 @@ start.onclick = async () => {
     } catch {
         status.textContent = 'Interrupted'
         output.append(
-            'Connection interrupted. Check your account before retrying.',
+            'Connection interrupted. Check your account before retrying.'
         )
     } finally {
         device.hidden = true

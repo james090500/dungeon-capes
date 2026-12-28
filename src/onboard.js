@@ -29,7 +29,6 @@ const D1_LOGIN_URL = 'https://api.minecraftservices.com/dungeons/login/'
 const D1_UA = 'Dungeons/++UE4+Release-4.22-CL-0 Windows/10.0.26200.1.256.64bit'
 
 const VEX_BASE = 'https://vex.minecraftservices.com'
-const VEX_LOGIN_URL = `${VEX_BASE}/login/playfab`
 const VEX_CLAIM_URL = `${VEX_BASE}/spicewood/codes/claim`
 const HERO_ITEM = 'SW.Item.Cosmetic.Cape.Hero'
 const GAME_UA =
@@ -74,7 +73,7 @@ export async function run(signal, log, env = {}) {
     async function request(
         method,
         url,
-        { headers = {}, body, timeout = TIMEOUT_MS } = {},
+        { headers = {}, body, timeout = TIMEOUT_MS } = {}
     ) {
         rememberCredentials(headers, secrets)
         if (typeof body === 'string') {
@@ -83,7 +82,7 @@ export async function run(signal, log, env = {}) {
             } catch {
                 rememberCredentials(
                     Object.fromEntries(new URLSearchParams(body)),
-                    secrets,
+                    secrets
                 )
             }
         }
@@ -107,7 +106,7 @@ export async function run(signal, log, env = {}) {
                 error?.name === 'TimeoutError' ? 'timed out' : 'failed'
             throw new OnboardingError(
                 `${label} ${reason}${code ? ' (' + code + ')' : ''}`,
-                { cause: error },
+                { cause: error }
             )
         }
         let json = null
@@ -131,7 +130,7 @@ export async function run(signal, log, env = {}) {
             response,
             text,
             json,
-            parsedJson,
+            parsedJson
         )
         if (response.ok) console.info(message)
         else if (expected) console.info(message, errorDetails)
@@ -250,7 +249,7 @@ export async function run(signal, log, env = {}) {
             typeof data.device_code !== 'string'
         ) {
             throw new OnboardingError(
-                `device code request failed (${res.status}): ${res.errorDetails}`,
+                `device code request failed (${res.status}): ${res.errorDetails}`
             )
         }
 
@@ -287,7 +286,7 @@ export async function run(signal, log, env = {}) {
                 continue
             }
             throw new OnboardingError(
-                `Microsoft sign-in failed (${tok.status}): ${tok.errorDetails}`,
+                `Microsoft sign-in failed (${tok.status}): ${tok.errorDetails}`
             )
         }
         throw new OnboardingError('Microsoft sign-in timed out')
@@ -302,14 +301,14 @@ export async function run(signal, log, env = {}) {
             head,
             Buffer.from(
                 `POST\0${new URL(url).pathname}\0\0${payload}\0`,
-                'utf8',
+                'utf8'
             ),
         ])
         // Web Crypto returns the raw P-256 r || s bytes Xbox expects.
         const signature = await crypto.subtle.sign(
             { name: 'ECDSA', hash: 'SHA-256' },
             privateKey,
-            signingInput,
+            signingInput
         )
         const out = Buffer.alloc(12 + signature.byteLength)
         out.writeUInt32BE(1, 0)
@@ -322,7 +321,7 @@ export async function run(signal, log, env = {}) {
         const { publicKey, privateKey } = await crypto.subtle.generateKey(
             { name: 'ECDSA', namedCurve: 'P-256' },
             false,
-            ['sign', 'verify'],
+            ['sign', 'verify']
         )
         const { x, y } = await crypto.subtle.exportKey('jwk', publicKey)
         const payload = JSON.stringify({
@@ -352,7 +351,7 @@ export async function run(signal, log, env = {}) {
                 Signature: await deviceSignature(
                     privateKey,
                     DEVICE_AUTH_URL,
-                    payload,
+                    payload
                 ),
             },
             body: payload,
@@ -363,7 +362,7 @@ export async function run(signal, log, env = {}) {
             typeof res.json.Token !== 'string'
         ) {
             throw new OnboardingError(
-                `device.auth failed (${res.status}): ${res.errorDetails}`,
+                `device.auth failed (${res.status}): ${res.errorDetails}`
             )
         }
         return res.json.Token
@@ -395,7 +394,7 @@ export async function run(signal, log, env = {}) {
                     ? ' (wrong RPS prefix? use d= for Prism/v2 tokens, t= for live.com MBI_SSL tokens)'
                     : ''
             throw new OnboardingError(
-                `user.auth failed (${res.status})${hint}: ${res.errorDetails}`,
+                `user.auth failed (${res.status})${hint}: ${res.errorDetails}`
             )
         }
         return res.json.Token
@@ -424,7 +423,7 @@ export async function run(signal, log, env = {}) {
             typeof res.json.Token !== 'string'
         ) {
             throw new OnboardingError(
-                `XSTS ${relyingParty} failed (${res.status}): ${res.errorDetails}`,
+                `XSTS ${relyingParty} failed (${res.status}): ${res.errorDetails}`
             )
         }
         const xui = res.json.DisplayClaims?.xui?.[0] ?? {}
@@ -458,7 +457,7 @@ export async function run(signal, log, env = {}) {
             typeof data.SessionTicket !== 'string'
         ) {
             throw new OnboardingError(
-                `PlayFab login failed (${res.status}): ${res.errorDetails}`,
+                `PlayFab login failed (${res.status}): ${res.errorDetails}`
             )
         }
         return data
@@ -481,7 +480,7 @@ export async function run(signal, log, env = {}) {
             typeof res.json.access_token !== 'string'
         ) {
             throw new OnboardingError(
-                `VEX login failed (${res.status}): ${res.errorDetails}`,
+                `VEX login failed (${res.status}): ${res.errorDetails}`
             )
         }
         return res.json
@@ -519,7 +518,7 @@ export async function run(signal, log, env = {}) {
             typeof payload.SessionTicket !== 'string'
         ) {
             throw new OnboardingError(
-                `D1 PlayFab login failed (${res.status}): ${res.errorDetails}`,
+                `D1 PlayFab login failed (${res.status}): ${res.errorDetails}`
             )
         }
         const titleCreated =
@@ -545,7 +544,7 @@ export async function run(signal, log, env = {}) {
             typeof login.json.access_token !== 'string'
         ) {
             throw new OnboardingError(
-                `D1 /dungeons/login/ failed (${login.status}): ${login.errorDetails}`,
+                `D1 /dungeons/login/ failed (${login.status}): ${login.errorDetails}`
             )
         }
         const d1AccessToken = login.json.access_token
@@ -564,7 +563,7 @@ export async function run(signal, log, env = {}) {
                         Authorization: `Bearer ${d1AccessToken}`,
                         'User-Agent': D1_UA,
                     },
-                },
+                }
             )
             reads[path] = res2.status
         }
@@ -581,7 +580,7 @@ export async function run(signal, log, env = {}) {
         const res = await vexCall(
             'GET',
             '/spicewood/profiles/inventory',
-            accessToken,
+            accessToken
         )
         const items = res.json?.premiumInventory
         const premium = Array.isArray(items)
@@ -599,7 +598,7 @@ export async function run(signal, log, env = {}) {
         try {
             const padded = segment + '='.repeat((4 - (segment.length % 4)) % 4)
             const value = JSON.parse(
-                Buffer.from(padded, 'base64url').toString('utf8'),
+                Buffer.from(padded, 'base64url').toString('utf8')
             )
             return value && typeof value === 'object' && !Array.isArray(value)
                 ? value
@@ -631,14 +630,14 @@ export async function run(signal, log, env = {}) {
         const token = res.json?.licenseToken
         if (res.status !== 200 || typeof token !== 'string' || !token) {
             throw new OnboardingError(
-                `licenseToken failed (${res.status}): ${res.errorDetails}`,
+                `licenseToken failed (${res.status}): ${res.errorDetails}`
             )
         }
         const payload = jwtPayload(token) || {}
         const claim = b64urlJson(payload.LicenseTokenClaim)
         if (claim && claim.customDeveloperString !== profileId) {
             throw new OnboardingError(
-                'minted license token is bound to the wrong VEX profile',
+                'minted license token is bound to the wrong VEX profile'
             )
         }
 
@@ -663,7 +662,7 @@ export async function run(signal, log, env = {}) {
                 'POST',
                 '/spicewood/entitlement/windows',
                 accessToken,
-                { licenseJWT, hardwareId },
+                { licenseJWT, hardwareId }
             )
             if (!result.ok)
                 return 'entitlement rejected (HTTP ' + result.status + ')'
@@ -698,12 +697,12 @@ export async function run(signal, log, env = {}) {
         log('[4/8] D1 backend login (PlayFab C839E + /dungeons/login/)...')
         const d1 = await d1BackendLogin(pfXsts.xbl, vexXsts.xbl, readXsts.gtg)
         log(
-            `      D1 PlayFabId ${d1.playfabId} newlyCreated=${d1.newlyCreated}`,
+            `      D1 PlayFabId ${d1.playfabId} newlyCreated=${d1.newlyCreated}`
         )
         const readStatus = Object.entries(d1.reads)
             .map(
                 ([path, code]) =>
-                    `${path.slice(path.lastIndexOf('/') + 1)}=${code}`,
+                    `${path.slice(path.lastIndexOf('/') + 1)}=${code}`
             )
             .join(' ')
         log(`      D1 reads: ${readStatus}`)
@@ -711,21 +710,21 @@ export async function run(signal, log, env = {}) {
         log('[5/8] D2 PlayFab login (title 83156, CreateAccount)...')
         const playfab = await playfabLogin(pfXsts.xbl)
         log(
-            `      PlayFabId ${playfab.PlayFabId} newlyCreated=${playfab.NewlyCreated}`,
+            `      PlayFabId ${playfab.PlayFabId} newlyCreated=${playfab.NewlyCreated}`
         )
 
         log('[6/8] VEX login via PlayFab...')
         const vex = await vexLogin(
             playfab.SessionTicket,
             vexXsts.xbl,
-            readXsts.gtg,
+            readXsts.gtg
         )
         const accessToken = vex.access_token
         const profileId = typeof vex.username === 'string' ? vex.username : ''
         log(`      VEX profile ${profileId}`)
 
         log(
-            '[7/8] First-login sequence (inventory, character, primary, inbox)...',
+            '[7/8] First-login sequence (inventory, character, primary, inbox)...'
         )
         const inventory = await premiumInventory(accessToken)
         if (inventory.status < 200 || inventory.status >= 300) {
@@ -735,14 +734,14 @@ export async function run(signal, log, env = {}) {
         const characters = await vexCall(
             'GET',
             '/spicewood/characters',
-            accessToken,
+            accessToken
         )
         if (
             characters.status !== 200 ||
             !Array.isArray(characters.json?.characters)
         ) {
             throw new OnboardingError(
-                `characters failed (${characters.status}): ${characters.errorDetails}`,
+                `characters failed (${characters.status}): ${characters.errorDetails}`
             )
         }
         const list = Array.isArray(characters.json.characters)
@@ -762,11 +761,11 @@ export async function run(signal, log, env = {}) {
                     playerType: 'PLAYER',
                     data: '',
                     skin: 'SW.Skin.Valorie',
-                },
+                }
             )
             if (!res.ok || !res.json) {
                 throw new OnboardingError(
-                    `character creation failed (${res.status}): ${res.errorDetails}`,
+                    `character creation failed (${res.status}): ${res.errorDetails}`
                 )
             }
             created = true
@@ -781,11 +780,11 @@ export async function run(signal, log, env = {}) {
                 {
                     characterId,
                     userType: 'MAIN',
-                },
+                }
             )
             if (!primary.ok) {
                 throw new OnboardingError(
-                    `primary character failed (${primary.status}): ${primary.errorDetails}`,
+                    `primary character failed (${primary.status}): ${primary.errorDetails}`
                 )
             }
             log(`      created character ${characterId} (primary MAIN)`)
@@ -840,7 +839,7 @@ export async function run(signal, log, env = {}) {
     log(`D1 PlayFab: ${result.d1PlayfabId}`)
     log(`VEX prof. : ${result.profileId}`)
     log(
-        `Character : ${result.characterId} (${result.characterCreated ? 'created' : 'existing'})`,
+        `Character : ${result.characterId} (${result.characterCreated ? 'created' : 'existing'})`
     )
     log('Hero cape : ' + result.hero)
     log('Redeeming ALWA-YSFR-OSTY...')

@@ -10,10 +10,21 @@
         "dev": "cf dev",
         "build": "cf build",
         "deploy": "cf deploy",
-        "test": "node --test"
+        "test": "node --test",
+        "format": "npm run lint && npm run prettier",
+        "lint": "eslint --fix",
+        "prettier": "prettier . --write"
     },
     "devDependencies": {
+        "@eslint/js": "^10.0.1",
         "cf": "^1.4.0",
+        "eslint": "^10.17.0",
+        "eslint-config-prettier": "^10.2.0",
+        "eslint-plugin-prettier": "^5.5.7",
+        "prettier": "^3.10.3",
         "wrangler": "^4.177.0"
+    },
+    "dependencies": {
+        "globals": "^17.15.1"
     }
 }

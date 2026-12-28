@@ -10,14 +10,12 @@ export default defineConfig({
             runWorkerFirst: true,
         },
         workersDev: true,
-        domains: [
-            "dungeons.james090500.dev"
-        ],
+        domains: ['dungeons.james090500.dev'],
         observability: {
             enabled: true,
             issues: {
                 enabled: true,
-            }
+            },
         },
         env: {
             ASSETS: bindings.assets(),

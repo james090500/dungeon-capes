@@ -160,7 +160,7 @@ export async function readHttpResponse(reader, method = 'GET') {
                 contentLength !== null
             ) {
                 throw new Error(
-                    'Unsupported or ambiguous HTTP response framing',
+                    'Unsupported or ambiguous HTTP response framing'
                 )
             }
             body = await readChunked(bytes)
@@ -191,7 +191,7 @@ export async function socketRequest(input, options = {}, connector) {
     const url = new URL(input)
     if (url.protocol !== 'https:' || url.username || url.password) {
         throw new TypeError(
-            'Socket transport requires an HTTPS URL without credentials',
+            'Socket transport requires an HTTPS URL without credentials'
         )
     }
     const method = (options.method ?? 'GET').toUpperCase()
@@ -250,7 +250,7 @@ export async function socketRequest(input, options = {}, connector) {
             hostname: url.hostname,
             port: Number(url.port || 443),
         },
-        { secureTransport: 'on' },
+        { secureTransport: 'on' }
     )
     socket.closed.catch(() => {})
 

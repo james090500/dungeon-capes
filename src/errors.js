@@ -43,21 +43,24 @@ export function redactErrorText(value, secrets = new Set()) {
         if (encoded !== secret) text = text.replaceAll(encoded, '[REDACTED]')
     }
 
-    return text
-        .replace(/\b(?:Bearer|Basic)\s+[^\s"',;<>]+/gi, '[REDACTED]')
-        .replace(/\bXBL3\.0\s+x=[^\s"',<>]+/gi, '[REDACTED]')
-        .replace(
-            /\b[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\b/g,
-            '[REDACTED]',
-        )
-        .replace(
-            /((?:authorization|proxy-authorization|[\w-]*token|[\w-]*ticket|[\w-]*secret|[\w-]*password|[\w-]*api[_-]?key|signature|licenseJWT|device[_-]?code|user[_-]?code|localTicketReference|identityValue|hardwareId)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi,
-            '$1[REDACTED]',
-        )
-        .replace(/[A-Za-z0-9_+/=-]{48,}/g, '[REDACTED]')
-        .replace(/[\x00-\x1f\x7f-\x9f]/g, ' ')
-        .trim()
-        .slice(0, 500)
+    return (
+        text
+            .replace(/\b(?:Bearer|Basic)\s+[^\s"',;<>]+/gi, '[REDACTED]')
+            .replace(/\bXBL3\.0\s+x=[^\s"',<>]+/gi, '[REDACTED]')
+            .replace(
+                /\b[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\b/g,
+                '[REDACTED]'
+            )
+            .replace(
+                /((?:authorization|proxy-authorization|[\w-]*token|[\w-]*ticket|[\w-]*secret|[\w-]*password|[\w-]*api[_-]?key|signature|licenseJWT|device[_-]?code|user[_-]?code|localTicketReference|identityValue|hardwareId)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi,
+                '$1[REDACTED]'
+            )
+            .replace(/[A-Za-z0-9_+/=-]{48,}/g, '[REDACTED]')
+            // eslint-disable-next-line no-control-regex -- Strip control characters from log output.
+            .replace(/[\x00-\x1f\x7f-\x9f]/g, ' ')
+            .trim()
+            .slice(0, 500)
+    )
 }
 
 export function logError(context, error) {
