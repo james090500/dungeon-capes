@@ -13,6 +13,12 @@ export default defineConfig({
         domains: [
             "dungeons.james090500.dev"
         ],
+        observability: {
+            enabled: true,
+            issues: {
+                enabled: true,
+            }
+        },
         env: {
             ASSETS: bindings.assets(),
             HTTP_TRANSPORT: bindings.text('tcp'),
