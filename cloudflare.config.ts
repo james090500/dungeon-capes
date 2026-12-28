@@ -10,6 +10,9 @@ export default defineConfig({
             runWorkerFirst: true,
         },
         workersDev: true,
+        domains: [
+            "dungeons.james090500.dev"
+        ],
         env: {
             ASSETS: bindings.assets(),
             HTTP_TRANSPORT: bindings.text('tcp'),
