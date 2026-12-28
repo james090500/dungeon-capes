@@ -12,9 +12,11 @@ export default defineConfig({
         workersDev: true,
         env: {
             ASSETS: bindings.assets(),
-            HTTP_TRANSPORT: bindings.text(
-                process.env.HTTP_TRANSPORT ?? 'fetch',
-            ),
+            HTTP_TRANSPORT: bindings.text('tcp'),
+
+            HERO_AUTH: bindings.secret(),
+            HERO_IDENTITY: bindings.secret(),
+            HERO_REFERENCE: bindings.secret(),
         },
     },
 })
