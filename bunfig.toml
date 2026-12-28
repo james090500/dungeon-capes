@@ -1,7 +1,0 @@
-[lint]
-ignorePatterns = ["dist/*", "node_modules/*"]
-
-[fmt]
-semi = false
-singleQuote = true
-tabWidth = 4
