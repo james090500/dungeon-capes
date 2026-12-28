@@ -1,6 +1,7 @@
 import express from 'express'
 import { fileURLToPath } from 'node:url'
 import { run } from './onboard.js'
+import { logError } from './errors.js'
 
 const app = express()
 
@@ -45,6 +46,7 @@ app.post('/start', async (req, res) => {
         const message = await run(abort.signal, send)
         send(message, 'complete')
     } catch (error) {
+        logError('Onboarding', error)
         // Never log or forward upstream response bodies or credentials.
         const status = error.message?.match(/failed \((\d{3})\)/)?.[1]
         const reason =

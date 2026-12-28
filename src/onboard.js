@@ -2,6 +2,13 @@
 import { Buffer } from 'node:buffer'
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
+import {
+    OnboardingError,
+    errorCode,
+    logError,
+    rememberCredentials,
+    redactErrorText,
+} from './errors.js'
 const MS_CLIENT_ID = 'c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb'
 const MS_DEVICE_CODE_URL =
     'https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode'
@@ -60,26 +67,59 @@ const CAPTURE = {
 
 export async function run(signal, log) {
     const sleep = (ms) => delay(ms, undefined, { signal })
+    const secrets = new Set()
 
     async function request(
         method,
         url,
         { headers = {}, body, timeout = TIMEOUT_MS } = {},
     ) {
-        const response = await fetch(url, {
-            method,
-            redirect: 'error',
-            headers: { Accept: 'application/json', ...headers },
-            body,
-            signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
-        })
-        const text = await response.text()
+        rememberCredentials(headers, secrets)
+        if (typeof body === 'string') {
+            try {
+                rememberCredentials(JSON.parse(body), secrets)
+            } catch {
+                rememberCredentials(Object.fromEntries(new URLSearchParams(body)), secrets)
+            }
+        }
+        const endpoint = new URL(url)
+        const label = `${method} ${endpoint.origin}${endpoint.pathname}`
+        let response
+        let text
+        try {
+            response = await fetch(url, {
+                method,
+                redirect: 'error',
+                headers: { Accept: 'application/json', ...headers },
+                body,
+                signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+            })
+            text = await response.text()
+        } catch (error) {
+            signal.throwIfAborted()
+            const code = errorCode(error?.cause?.code) ?? errorCode(error?.code)
+            const reason = error?.name === 'TimeoutError'
+                ? 'timed out'
+                : 'failed'
+            throw new OnboardingError(
+                `${label} ${reason}${code ? ' (' + code + ')' : ''}`,
+                { cause: error },
+            )
+        }
         let json = null
         try {
             json = text ? JSON.parse(text) : null
         } catch {
             json = null
         }
+        rememberCredentials(json, secrets)
+        const expected =
+            (url === MS_TOKEN_URL &&
+                ['authorization_pending', 'slow_down'].includes(json?.error)) ||
+            (url === VEX_CLAIM_URL && response.status === 409)
+        const message = `[HTTP] ${label} -> ${response.status}`
+        if (response.ok || expected) console.info(message)
+        else console.warn(message, errorText(json))
         return { status: response.status, ok: response.ok, json, text }
     }
 
@@ -87,22 +127,33 @@ export async function run(signal, log) {
         return new URLSearchParams(fields).toString()
     }
 
-    function errorText(json, raw) {
-        if (json && typeof json === 'object') {
-            for (const key of [
-                'errorMessage',
-                'error_description',
-                'message',
-            ]) {
-                if (typeof json[key] === 'string' && json[key]) return json[key]
-            }
-            if (typeof json.error === 'string' && json.error) return json.error
-            if (json.error && typeof json.error.message === 'string')
-                return json.error.message
-        }
-        return String(raw || '')
-            .trim()
-            .slice(0, 200)
+    function errorText(json) {
+        const codes = [
+            json?.errorCode,
+            json?.XErr,
+            json?.code,
+            json?.error?.code,
+            json?.error,
+        ].map(errorCode).filter(Boolean)
+        const aad = typeof json?.error_description === 'string'
+            ? json.error_description.match(/\bAADSTS\d+\b/)?.[0]
+            : undefined
+        if (aad) codes.push(aad)
+        const messages = [
+            json?.errorMessage,
+            json?.ErrorMessage,
+            json?.error_description,
+            json?.message,
+            json?.Message,
+            json?.error?.message,
+            typeof json?.error === 'string' && !errorCode(json.error)
+                ? json.error
+                : undefined,
+        ].filter((value) => typeof value === 'string' && value.trim())
+        const details = [...new Set([...codes, ...messages])]
+            .map((value) => redactErrorText(value, secrets))
+            .filter(Boolean)
+        return [...new Set(details)].join(' | ') || 'No upstream error details'
     }
 
     async function msDeviceCodeLogin(clientId) {
@@ -117,8 +168,8 @@ export async function run(signal, log) {
             !data.user_code ||
             typeof data.device_code !== 'string'
         ) {
-            throw new Error(
-                `device code request failed (${res.status}): ${errorText(data, res.text)}`,
+            throw new OnboardingError(
+                `device code request failed (${res.status}): ${errorText(data)}`,
             )
         }
 
@@ -154,11 +205,11 @@ export async function run(signal, log) {
                 interval += 5
                 continue
             }
-            throw new Error(
-                `Microsoft sign-in failed (${tok.status}): ${errorText(tok.json, tok.text)}`,
+            throw new OnboardingError(
+                `Microsoft sign-in failed (${tok.status}): ${errorText(tok.json)}`,
             )
         }
-        throw new Error('Microsoft sign-in timed out')
+        throw new OnboardingError('Microsoft sign-in timed out')
     }
     async function deviceSignature(privateKey, url, payload) {
         const timestamp =
@@ -230,8 +281,8 @@ export async function run(signal, log) {
             !res.json ||
             typeof res.json.Token !== 'string'
         ) {
-            throw new Error(
-                `device.auth failed (${res.status}): ${errorText(res.json, res.text)}`,
+            throw new OnboardingError(
+                `device.auth failed (${res.status}): ${errorText(res.json)}`,
             )
         }
         return res.json.Token
@@ -262,8 +313,8 @@ export async function run(signal, log) {
                 res.status === 401
                     ? ' (wrong RPS prefix? use d= for Prism/v2 tokens, t= for live.com MBI_SSL tokens)'
                     : ''
-            throw new Error(
-                `user.auth failed (${res.status})${hint}: ${errorText(res.json, res.text)}`,
+            throw new OnboardingError(
+                `user.auth failed (${res.status})${hint}: ${errorText(res.json)}`,
             )
         }
         return res.json.Token
@@ -291,8 +342,8 @@ export async function run(signal, log) {
             !res.json ||
             typeof res.json.Token !== 'string'
         ) {
-            throw new Error(
-                `XSTS ${relyingParty} failed (${res.status}): ${errorText(res.json, res.text)}`,
+            throw new OnboardingError(
+                `XSTS ${relyingParty} failed (${res.status}): ${errorText(res.json)}`,
             )
         }
         const xui = res.json.DisplayClaims?.xui?.[0] ?? {}
@@ -325,8 +376,8 @@ export async function run(signal, log) {
             !data ||
             typeof data.SessionTicket !== 'string'
         ) {
-            throw new Error(
-                `PlayFab login failed (${res.status}): ${errorText(res.json, res.text)}`,
+            throw new OnboardingError(
+                `PlayFab login failed (${res.status}): ${errorText(res.json)}`,
             )
         }
         return data
@@ -348,8 +399,8 @@ export async function run(signal, log) {
             !res.json ||
             typeof res.json.access_token !== 'string'
         ) {
-            throw new Error(
-                `VEX login failed (${res.status}): ${errorText(res.json, res.text)}`,
+            throw new OnboardingError(
+                `VEX login failed (${res.status}): ${errorText(res.json)}`,
             )
         }
         return res.json
@@ -386,8 +437,8 @@ export async function run(signal, log) {
             !payload ||
             typeof payload.SessionTicket !== 'string'
         ) {
-            throw new Error(
-                `D1 PlayFab login failed (${res.status}): ${errorText(res.json, res.text)}`,
+            throw new OnboardingError(
+                `D1 PlayFab login failed (${res.status}): ${errorText(res.json)}`,
             )
         }
         const titleCreated =
@@ -412,8 +463,8 @@ export async function run(signal, log) {
             !login.json ||
             typeof login.json.access_token !== 'string'
         ) {
-            throw new Error(
-                `D1 /dungeons/login/ failed (${login.status}): ${errorText(login.json, login.text)}`,
+            throw new OnboardingError(
+                `D1 /dungeons/login/ failed (${login.status}): ${errorText(login.json)}`,
             )
         }
         const d1AccessToken = login.json.access_token
@@ -498,14 +549,14 @@ export async function run(signal, log) {
         })
         const token = res.json?.licenseToken
         if (res.status !== 200 || typeof token !== 'string' || !token) {
-            throw new Error(
-                `licenseToken failed (${res.status}): ${errorText(res.json, res.text)}`,
+            throw new OnboardingError(
+                `licenseToken failed (${res.status}): ${errorText(res.json)}`,
             )
         }
         const payload = jwtPayload(token) || {}
         const claim = b64urlJson(payload.LicenseTokenClaim)
         if (claim && claim.customDeveloperString !== profileId) {
-            throw new Error(
+            throw new OnboardingError(
                 'minted license token is bound to the wrong VEX profile',
             )
         }
@@ -537,8 +588,8 @@ export async function run(signal, log) {
                 ? 'granted'
                 : 'submitted, ownership not confirmed'
         } catch (error) {
-            console.log(error)
             signal.throwIfAborted()
+            logError('Hero cape', error)
             return 'could not confirm entitlement'
         }
     }
@@ -557,7 +608,7 @@ export async function run(signal, log) {
             xsts('http://xboxlive.com', userToken, deviceToken),
         ])
         if (!readXsts.gtg)
-            throw new Error('Xbox profile did not return a gamertag')
+            throw new OnboardingError('Xbox profile did not return a gamertag')
         log(`      account: ${readXsts.gtg} (xuid ${readXsts.xid})`)
 
         log('[4/8] D1 backend login (PlayFab C839E + /dungeons/login/)...')
@@ -606,8 +657,8 @@ export async function run(signal, log) {
             characters.status !== 200 ||
             !Array.isArray(characters.json?.characters)
         ) {
-            throw new Error(
-                `characters failed (${characters.status}): ${characters.text.slice(0, 200)}`,
+            throw new OnboardingError(
+                `characters failed (${characters.status}): ${errorText(characters.json)}`,
             )
         }
         const list = Array.isArray(characters.json.characters)
@@ -630,14 +681,14 @@ export async function run(signal, log) {
                 },
             )
             if (!res.ok || !res.json) {
-                throw new Error(
-                    `character creation failed (${res.status}): ${errorText(res.json, res.text)}`,
+                throw new OnboardingError(
+                    `character creation failed (${res.status}): ${errorText(res.json)}`,
                 )
             }
             created = true
             if (typeof res.json.id === 'string') characterId = res.json.id
             if (!characterId)
-                throw new Error('character creation returned no id')
+                throw new OnboardingError('character creation returned no id')
 
             const primary = await vexCall(
                 'PUT',
@@ -649,8 +700,8 @@ export async function run(signal, log) {
                 },
             )
             if (!primary.ok) {
-                throw new Error(
-                    `primary character failed (${primary.status}): ${errorText(primary.json, primary.text)}`,
+                throw new OnboardingError(
+                    `primary character failed (${primary.status}): ${errorText(primary.json)}`,
                 )
             }
             log(`      created character ${characterId} (primary MAIN)`)
@@ -694,7 +745,7 @@ export async function run(signal, log) {
         })
         if (res.ok) return 'Cape code redeemed.'
         if (res.status === 409) return 'Already redeemed on this account (409).'
-        throw new Error('Claim failed (' + res.status + ')')
+        throw new OnboardingError('Claim failed (' + res.status + ')')
     }
 
     const token = await msDeviceCodeLogin(MS_CLIENT_ID)
