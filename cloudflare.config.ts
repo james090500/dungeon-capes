@@ -9,6 +9,7 @@ export default defineConfig({
         assets: {
             runWorkerFirst: true,
         },
+        workersDev: true,
         env: {
             ASSETS: bindings.assets(),
             HTTP_TRANSPORT: bindings.text(
