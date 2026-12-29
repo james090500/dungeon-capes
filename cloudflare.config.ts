@@ -9,7 +9,8 @@ export default defineConfig({
         assets: {
             runWorkerFirst: true,
         },
-        workersDev: true,
+        workersDev: false,
+        previewUrls: false,
         domains: ['dungeons.james090500.dev'],
         observability: {
             enabled: true,
