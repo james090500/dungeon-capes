@@ -673,7 +673,7 @@ export async function run(signal, log, env = {}) {
         } catch (error) {
             signal.throwIfAborted()
             logError('Hero cape', error)
-            return 'could not confirm entitlement'
+            return 'Secrets expired, ping @james090500 to fix.'
         }
     }
 
