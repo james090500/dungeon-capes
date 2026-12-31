@@ -2,7 +2,7 @@
 <html lang="en">
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Frosty cape | Dungeon Capes</title>
+    <title>Dungeon Capes</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/app.js"></script>
@@ -22,15 +22,28 @@
             <code>ALWA-YSFR-OSTY</code> automatically.
         </p>
         <aside>
-            <strong>Before you sign in</strong><br />We aren’t responsible for
+            <strong>Before you sign in</strong><br />We aren't responsible for
             your Microsoft account. This process may remove duplicated Twisted
             or Hero capes. It may also create game profiles and set a new
             primary character if you have none.
         </aside>
         <p>
             This unofficial tool uses your Xbox sign-in for this session. It
-            doesn’t save tokens or account details. Microsoft and game services
+            doesn't save tokens or account details. Microsoft and game services
             may keep records of your activity.
+        </p>
+        <label>
+            <input
+                type="checkbox"
+                id="heroOnly"
+                autocomplete="off"
+                aria-describedby="heroOnlyNote"
+            />
+            Hero only
+        </label>
+        <p class="option-note" id="heroOnlyNote">
+            This will not use any D2 endpoints and will not grant the Snow Golem
+            cape.
         </p>
         <label
             ><input type="checkbox" id="agree" autocomplete="off" /> I
@@ -54,6 +67,9 @@
             <pre role="log" id="output">Waiting to start…</pre>
         </article>
         <hr />
-        <small>Adapted from https://codeberg.org/iraqies/dungeons2-first-login</small>
+        <small
+            >Adapted from
+            https://codeberg.org/iraqies/dungeons2-first-login</small
+        >
     </main>
 </html>

@@ -1,5 +1,6 @@
 const get = (id) => document.getElementById(id)
 const agree = get('agree')
+const heroOnly = get('heroOnly')
 const start = get('start')
 const output = get('output')
 const device = get('device')
@@ -22,13 +23,17 @@ agree.onchange = () => {
 
 start.onclick = async () => {
     if (!agree.checked) return
+    const selectedHeroOnly = heroOnly.checked
     reset()
-    clear.disabled = agree.disabled = true
+    clear.disabled = agree.disabled = heroOnly.disabled = true
     status.textContent = 'Connecting'
     try {
         const response = await fetch('/start', {
             method: 'POST',
-            headers: { 'X-Accept-Risk': 'yes' },
+            headers: {
+                'X-Accept-Risk': 'yes',
+                'X-Hero-Only': selectedHeroOnly ? 'yes' : 'no',
+            },
             cache: 'no-store',
         })
         if (response.status === 503) {
@@ -56,7 +61,7 @@ start.onclick = async () => {
                     get('pin').textContent = code[1]
                     device.hidden = false
                 }
-                if (message.startsWith('[1/8]')) device.hidden = true
+                if (/^\[1\/(?:4|8)\]/.test(message)) device.hidden = true
                 output.append(message + '\n')
                 output.scrollTop = output.scrollHeight
                 status.textContent = state
@@ -70,6 +75,6 @@ start.onclick = async () => {
         )
     } finally {
         device.hidden = true
-        clear.disabled = agree.disabled = false
+        clear.disabled = agree.disabled = heroOnly.disabled = false
     }
 }

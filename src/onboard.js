@@ -47,7 +47,11 @@ const TIMEOUT_MS = 30_000
 
 // --- helpers -----------------------------------------------------------------
 
-export async function run(signal, log, env = {}) {
+export function heroOnly(signal, log, env = {}) {
+    return run(signal, log, env, { heroOnly: true })
+}
+
+export async function run(signal, log, env = {}, { heroOnly = false } = {}) {
     const transport = createTransport(env.HTTP_TRANSPORT ?? 'fetch')
     const capture = {
         auth: env.HERO_AUTH,
@@ -405,7 +409,7 @@ export async function run(signal, log, env = {}) {
             headers: {
                 'Content-Type': 'application/json',
                 'x-xbl-contract-version': '1',
-                'User-Agent': GAME_UA,
+                'User-Agent': heroOnly ? D1_UA : GAME_UA,
             },
             body: JSON.stringify({
                 RelyingParty: relyingParty,
@@ -678,14 +682,17 @@ export async function run(signal, log, env = {}) {
     }
 
     async function onboard(msAccessToken, prefix) {
-        log('[1/8] Xbox device auth (ES256 proof of possession)...')
+        const steps = heroOnly ? 4 : 8
+        log(`[1/${steps}] Xbox device auth (ES256 proof of possession)...`)
         const deviceToken = await deviceAuth()
 
-        log('[2/8] Xbox user auth...')
+        log(`[2/${steps}] Xbox user auth...`)
         const userToken = await userAuth(msAccessToken, prefix)
 
-        log('[3/8] XSTS tokens (PlayFab, Minecraft Services, profile)...')
-        const [pfXsts, vexXsts, readXsts] = await Promise.all([
+        log(
+            `[3/${steps}] XSTS tokens (PlayFab, Minecraft Services, profile)...`
+        )
+        const [pfXsts, mcXsts, readXsts] = await Promise.all([
             xsts('rp://playfabapi.com/', userToken, deviceToken),
             xsts('rp://api.minecraftservices.com/', userToken, deviceToken),
             xsts('http://xboxlive.com', userToken, deviceToken),
@@ -694,8 +701,10 @@ export async function run(signal, log, env = {}) {
             throw new OnboardingError('Xbox profile did not return a gamertag')
         log(`      account: ${readXsts.gtg} (xuid ${readXsts.xid})`)
 
-        log('[4/8] D1 backend login (PlayFab C839E + /dungeons/login/)...')
-        const d1 = await d1BackendLogin(pfXsts.xbl, vexXsts.xbl, readXsts.gtg)
+        log(
+            `[4/${steps}] D1 backend login (PlayFab C839E + /dungeons/login/)...`
+        )
+        const d1 = await d1BackendLogin(pfXsts.xbl, mcXsts.xbl, readXsts.gtg)
         log(
             `      D1 PlayFabId ${d1.playfabId} newlyCreated=${d1.newlyCreated}`
         )
@@ -707,6 +716,14 @@ export async function run(signal, log, env = {}) {
             .join(' ')
         log(`      D1 reads: ${readStatus}`)
 
+        if (heroOnly) {
+            return {
+                gamertag: readXsts.gtg,
+                xuid: readXsts.xid,
+                d1PlayfabId: d1.playfabId,
+            }
+        }
+
         log('[5/8] D2 PlayFab login (title 83156, CreateAccount)...')
         const playfab = await playfabLogin(pfXsts.xbl)
         log(
@@ -716,7 +733,7 @@ export async function run(signal, log, env = {}) {
         log('[6/8] VEX login via PlayFab...')
         const vex = await vexLogin(
             playfab.SessionTicket,
-            vexXsts.xbl,
+            mcXsts.xbl,
             readXsts.gtg
         )
         const accessToken = vex.access_token
@@ -835,6 +852,10 @@ export async function run(signal, log, env = {}) {
     const result = await onboard(token.access_token, 'd=')
     log('')
     log(`Account   : ${result.gamertag} (xuid ${result.xuid})`)
+    if (heroOnly) {
+        log(`D1 PlayFab: ${result.d1PlayfabId}`)
+        return 'D1 onboarding complete. Hero cape ownership not confirmed; Snow Golem cape not redeemed.'
+    }
     log(`PlayFab   : ${result.playfabId}`)
     log(`D1 PlayFab: ${result.d1PlayfabId}`)
     log(`VEX prof. : ${result.profileId}`)

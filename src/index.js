@@ -25,6 +25,7 @@ function startSession(request, env, execute = run) {
     const abort = new AbortController()
     const signal = AbortSignal.any([request.signal, abort.signal])
     const encoder = new TextEncoder()
+    const heroOnly = request.headers.get('X-Hero-Only') === 'yes'
 
     const stream = new ReadableStream({
         start(controller) {
@@ -42,7 +43,9 @@ function startSession(request, env, execute = run) {
             // waitUntil: a disconnected client should stop the session.
             void (async () => {
                 try {
-                    const message = await execute(signal, send, env)
+                    const message = await execute(signal, send, env, {
+                        heroOnly,
+                    })
                     send(message, 'complete')
                 } catch (error) {
                     if (signal.aborted) return

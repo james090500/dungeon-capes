@@ -57,6 +57,10 @@ label {
     cursor: pointer;
     gap: 9px;
 }
+.option-note {
+    margin: 4px 0 18px 31px;
+    font-size: 14px;
+}
 input {
     width: 18px;
     height: 18px;
