@@ -4,12 +4,7 @@ import pluginJs from '@eslint/js'
 import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
 
 export default defineConfig([
-    globalIgnores([
-        '.cloudflare/**',
-        '.wrangler/**',
-        'node_modules/**',
-        'dist/**',
-    ]),
+    globalIgnores(['.cloudflare/**', 'node_modules/**', 'dist/**', 'old/**']),
     pluginJs.configs.recommended,
     {
         files: ['**/*.{js,mjs,cjs}'],

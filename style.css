@@ -1,0 +1,47 @@
+:root {
+    color-scheme: dark;
+    font: 18px/1.6 system-ui;
+    color: #bbccdc;
+    background: #09121e;
+}
+body {
+    margin: 0;
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 70% 0, #18394b, transparent 65%);
+}
+main {
+    width: min(620px, 88%);
+    padding: 3rem 0;
+}
+header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    letter-spacing: 0.2em;
+    font: bold 14px monospace;
+}
+h1 {
+    color: #e9f6ff;
+    font-size: clamp(36px, 7vw, 56px);
+    letter-spacing: -0.045em;
+    line-height: 1.1;
+    margin: 28px 0 16px;
+}
+header,
+a,
+footer {
+    color: #87e6ff;
+}
+a {
+    font-weight: bold;
+    text-underline-offset: 4px;
+}
+a:hover {
+    color: white;
+}
+footer {
+    margin-top: 2rem;
+    font-family: monospace;
+}
